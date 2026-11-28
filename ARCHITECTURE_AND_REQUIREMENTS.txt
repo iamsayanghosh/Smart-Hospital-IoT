@@ -6,7 +6,7 @@ INTENDED ARCHITECTURE, WORKFLOW, AND TASK REQUIREMENTS SPECIFICATION
 Target Platform : Espressif ESP32 DevKitC v4 (Dual-Core Xtensa LX6 @ 240 MHz)
 Framework       : Arduino Core for ESP32 v3.3.9 / ESP-IDF FreeRTOS SMP
 Cloud Broker    : Adafruit IO MQTT (io.adafruit.com, Port 1883, 10-Feed Budget)
-Simulation      : Unified Wokwi Project (https://wokwi.com/projects/481914875542568961)
+Simulation      : Unified Wokwi Project (https://wokwi.com/projects/481922945219905537)
 Scope           : Single Integrated Firmware Unifying Internship Tasks 1 through 6
 
 DISCLAIMER: This system is an educational and engineering prototype/simulation.
@@ -237,9 +237,11 @@ channel/timer (channel 1 / timer 1) and is driven exclusively by `offlineTask`.
     * Warning (`fabsf(dose - 80.0) < 0.001` mg/hr): Solid Yellow LED (`GPIO 26`),
       OLED `WARNING`.
     * Critical (`> 80.0 mg/hr`):
-      - Unconfirmed: Applied rate clamped/held at `80.0 mg/hr`, Red LED (`GPIO 25`)
-        + Buzzer (`GPIO 14`) pulse synchronously at ~3.3 Hz (`150 ms ON / 150 ms OFF`),
-        OLED shows `"CRITICAL REQUEST"`, `"Req:"`, `"Now:"`, `"PRESS BUTTON"`.
+      - Unconfirmed: Ramps safely through `0.0-79.9 mg/hr` on Green LED (buzzer
+        silent); once applied rate reaches `80.0 mg/hr`, holds at `80.0 mg/hr`
+        while Red LED (`GPIO 25`) + Buzzer (`GPIO 14`) pulse synchronously at
+        ~3.3 Hz (`150 ms ON / 150 ms OFF`) and OLED shows `"CRITICAL REQUEST"`,
+        `"Req:"`, `"Now:"`, `"PRESS BUTTON"`.
       - Confirmed (`GPIO 13` pressed >= 50 ms stable): Red LED solid ON, buzzer
         silenced, OLED shows `"CRITICAL"` / `"CONFIRMED"`. Further increases/changes
         stay authorized while `> 80.0 mg/hr`; reducing `<= 80.0 mg/hr` re-arms the
@@ -339,7 +341,7 @@ channel/timer (channel 1 / timer 1) and is driven exclusively by `offlineTask`.
 --------------------------------------------------------------------------------
   - Production Firmware (`pio run -e esp32dev`):
     Measured footprint = 49,568 Bytes static RAM (15.1% of 327,680 B data SRAM),
-    1,056,218 Bytes Flash (80.6% of 1,310,720 B app partition; Unity excluded).
+    1,056,622 Bytes Flash (80.6% of 1,310,720 B app partition; Unity excluded).
   - Optional Unit Verification (`test/test_main.cpp`, `[env:esp32dev_test]`,
     `test_build_src = no`):
     Added as optional engineering verification beyond the 6 assigned tasks with

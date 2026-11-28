@@ -74,7 +74,8 @@ bool isMqttClientConnected() {
 
 const uint32_t MQTT_TASK_INTERVAL_MS = 3000;          ///< Telemetry and replay dispatch period (3 s = max 20 live/replay slots/min)
 const uint32_t MQTT_LOOP_INTERVAL_MS = 50;            ///< Underlying client loop tick rate (50 ms)
-const uint32_t WIFI_INITIAL_RETRY_DELAY_MS = 5000;    ///< Association/DHCP grace before aborting and retrying Wi-Fi (5 s)
+const uint32_t WIFI_RETRY_INITIAL_DELAY_MS = 5000;    ///< Backoff start when Wi-Fi is disconnected/failed (5 s)
+const uint32_t WIFI_IDLE_HANDSHAKE_TIMEOUT_MS = 25000; ///< Grace before resetting an active WL_IDLE_STATUS DHCP/assoc wait (25 s)
 const uint32_t MQTT_INITIAL_RETRY_DELAY_MS = 1000;    ///< Initial retry delay for MQTT exponential backoff (1 s)
 const uint32_t MQTT_MAX_RETRY_DELAY_MS = 30000;       ///< Cap for exponential backoff retry delay (30 s)
 const uint32_t SUMMARY_INTERVAL_MS = 60000;           ///< Aggregated hospital summary reporting cadence (60 s)
@@ -859,6 +860,23 @@ void publishSummaryData(bool offline)
 // ============================================================================
 
 /**
+ * @brief Starts (or cleanly resets and restarts) Wi-Fi station association.
+ *
+ * Uses direct channel 6 for Wokwi-GUEST (skipping the ~4 s full-channel scan
+ * that can stall Wokwi sessions) and channel 0 auto-scan for other SSIDs.
+ */
+static void startWifiConnection(bool resetDriverState)
+{
+    if (resetDriverState) {
+        WiFi.disconnect(false, false);
+        vTaskDelay(pdMS_TO_TICKS(100));
+        reportTaskHeartbeat(TASK_MQTT);
+    }
+    const int32_t channel = (strcmp(wifiSsid, "Wokwi-GUEST") == 0) ? 6 : 0;
+    WiFi.begin(wifiSsid, "", channel);
+}
+
+/**
  * @brief Maintains Wi-Fi/MQTT connectivity and publishes telemetry.
  *
  * Uses the configured Adafruit IO MQTT credentials, maintains Wi-Fi and MQTT,
@@ -876,16 +894,19 @@ void mqttTask(void *parameter)
         return;
     }
 
-    WiFi.persistent(false);
     WiFi.mode(WIFI_STA);
-    WiFi.begin(wifiSsid, "");
+    WiFi.setSleep(false); // Keep RX awake for faster Wokwi/router DHCP and low-latency MQTT
+    WiFi.setAutoReconnect(false);
+    vTaskDelay(pdMS_TO_TICKS(50));
+    startWifiConnection(false);
     wifiClient.setConnectionTimeout(1500);
     wifiClient.setWriteTimeoutMs(1500);
     mqttClient.setServer(mqttBroker, mqttPort);
     mqttClient.setSocketTimeout(2);
     configureMqttBuffer();
-    uint32_t nextWifiRetryMs = millis() + WIFI_INITIAL_RETRY_DELAY_MS;
-    uint32_t wifiRetryDelayMs = WIFI_INITIAL_RETRY_DELAY_MS;
+    uint32_t wifiAttemptStartMs = millis();
+    uint32_t nextWifiRetryMs = wifiAttemptStartMs + WIFI_RETRY_INITIAL_DELAY_MS;
+    uint32_t wifiRetryDelayMs = WIFI_RETRY_INITIAL_DELAY_MS;
     bool wifiWasConnected = false;
     uint32_t lastSummaryPublishMs = 0;
     uint32_t lastPublishMs = 0;
@@ -898,15 +919,16 @@ void mqttTask(void *parameter)
         if (simForceWifiOffline) {
             const wl_status_t wifiStatus = WiFi.status();
             if (wifiStatus != WL_DISCONNECTED && wifiStatus != WL_NO_SHIELD) {
-                WiFi.disconnect();
+                WiFi.disconnect(false, false);
                 Serial.println("[MQTT TASK] WiFi disconnected by SIM_OFFLINE WIFI");
             }
             if (mqttClient.connected()) {
                 mqttClient.disconnect();
             }
             wifiWasConnected = false;
+            wifiAttemptStartMs = now;
             nextWifiRetryMs = now;
-            wifiRetryDelayMs = WIFI_INITIAL_RETRY_DELAY_MS;
+            wifiRetryDelayMs = WIFI_RETRY_INITIAL_DELAY_MS;
             nextMqttRetryMs = now;
             mqttRetryDelayMs = MQTT_INITIAL_RETRY_DELAY_MS;
             mqttConnectedFlag = false;
@@ -920,12 +942,27 @@ void mqttTask(void *parameter)
             mqttRetryDelayMs = MQTT_INITIAL_RETRY_DELAY_MS;
             mqttConnectedFlag = false;
         } else if (WiFi.status() != WL_CONNECTED) {
-            wifiWasConnected = false;
-            if ((int32_t)(now - nextWifiRetryMs) >= 0) {
-                Serial.println("[MQTT TASK] WiFi unavailable; retrying...");
-                WiFi.disconnect();
-                WiFi.begin(wifiSsid, "");
-                nextWifiRetryMs = now + wifiRetryDelayMs;
+            if (wifiWasConnected) {
+                wifiWasConnected = false;
+                wifiAttemptStartMs = now;
+            }
+            const wl_status_t wifiStatus = WiFi.status();
+            const bool handshakeStalled =
+                (wifiStatus == WL_IDLE_STATUS) &&
+                (static_cast<uint32_t>(now - wifiAttemptStartMs) >= WIFI_IDLE_HANDSHAKE_TIMEOUT_MS);
+            const bool disconnectedRetryDue =
+                (wifiStatus != WL_CONNECTED) &&
+                (wifiStatus != WL_IDLE_STATUS) &&
+                (static_cast<int32_t>(now - nextWifiRetryMs) >= 0);
+
+            if (handshakeStalled || disconnectedRetryDue) {
+                Serial.print("[MQTT TASK] WiFi unavailable (status=");
+                Serial.print(static_cast<int>(wifiStatus));
+                Serial.println("); retrying...");
+                startWifiConnection(true);
+                const uint32_t afterAttemptMs = millis();
+                wifiAttemptStartMs = afterAttemptMs;
+                nextWifiRetryMs = afterAttemptMs + wifiRetryDelayMs;
                 wifiRetryDelayMs = min(wifiRetryDelayMs * 2U, MQTT_MAX_RETRY_DELAY_MS);
             }
             // Reset MQTT backoff since it depends on Wi-Fi
@@ -937,7 +974,8 @@ void mqttTask(void *parameter)
                 Serial.print("[MQTT TASK] WiFi connected, IP=");
                 Serial.println(WiFi.localIP());
             }
-            wifiRetryDelayMs = WIFI_INITIAL_RETRY_DELAY_MS; // reset on success
+            wifiAttemptStartMs = now;
+            wifiRetryDelayMs = WIFI_RETRY_INITIAL_DELAY_MS; // reset on success
             nextWifiRetryMs = now;
             
             if (!mqttClient.connected()) {

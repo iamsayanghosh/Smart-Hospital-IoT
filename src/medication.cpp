@@ -40,14 +40,14 @@ void medicationInit()
  * Algorithm Details:
  * 1. Reads current control state under spinlock critical section.
  * 2. Clamps requested target between 0.0 and 100.0 mg/hr.
- * 3. Enforces Critical Confirmation Interlock:
- *    - If target > 80.0 mg/hr and not yet confirmed, state.criticalConfirmationPending is set true
- *      and effective goal is capped at 80.0 mg/hr.
- *    - If target is reduced <= 80.0 mg/hr, pending status is automatically cleared.
- * 4. Asymmetric Rate Limiting:
- *    - Upward adjustments are rate-limited to +5.0 mg/hr per second based on elapsed time.
- *    - Downward adjustments occur immediately to allow instant cessation or reduction of infusion.
- * 5. Commits updated applied dosage and control flags back under spinlock critical section.
+ * 3. Asymmetric Rate Limiting & Threshold-Arrival Interlock:
+ *    - Upward adjustments ramp safely at +5.0 mg/hr/s with Green LED (0.0-79.9 mg/hr)
+ *      and silent buzzer, capped at 80.0 mg/hr while requested > 80.0 mg/hr is unconfirmed.
+ *    - Only once the applied dosage reaches 80.0 mg/hr without confirmation does
+ *      state.criticalConfirmationPending latch (blinking Red LED + buzzer + PRESS BUTTON).
+ *    - If target is reduced <= 80.0 mg/hr, pending and confirmed flags clear and reductions
+ *      apply immediately.
+ * 4. Commits updated applied dosage and control flags back under spinlock critical section.
  */
 static void updateMedicationDosageFromRequest()
 {
@@ -71,18 +71,18 @@ static void updateMedicationDosageFromRequest()
         cancelledCriticalHold = true;
     }
 
+    const bool needsCriticalConfirmation = (targetDosage > MEDICATION_CRITICAL_DOSAGE_THRESHOLD) && !state.criticalConfirmed;
+    const float goal = needsCriticalConfirmation ? MEDICATION_CRITICAL_DOSAGE_THRESHOLD : targetDosage;
+    state.applied = calculateSlewStep(state.applied, goal, state.lastRateLimitUpdateMs, now);
+    state.applied = constrain(state.applied, MEDICATION_DOSAGE_MIN, MEDICATION_DOSAGE_MAX);
+
     bool enteredCriticalHold = false;
-    if (!state.criticalConfirmationPending && !state.criticalConfirmed && targetDosage > MEDICATION_CRITICAL_DOSAGE_THRESHOLD) {
+    const bool reachedCriticalThreshold = (state.applied >= MEDICATION_CRITICAL_DOSAGE_THRESHOLD - 0.001f);
+    if (!state.criticalConfirmationPending && needsCriticalConfirmation && reachedCriticalThreshold) {
+        state.applied = MEDICATION_CRITICAL_DOSAGE_THRESHOLD;
         state.criticalConfirmationPending = true;
-        state.applied = min(state.applied, MEDICATION_CRITICAL_DOSAGE_THRESHOLD);
-        state.lastRateLimitUpdateMs = now;
         enteredCriticalHold = true;
     }
-
-    const float goal = state.criticalConfirmationPending ? MEDICATION_CRITICAL_DOSAGE_THRESHOLD : targetDosage;
-    state.applied = calculateSlewStep(state.applied, goal, state.lastRateLimitUpdateMs, now);
-
-    state.applied = constrain(state.applied, MEDICATION_DOSAGE_MIN, MEDICATION_DOSAGE_MAX);
 
     portENTER_CRITICAL(&telemetryMux);
     medicationDosageControl.applied = state.applied;
@@ -92,13 +92,11 @@ static void updateMedicationDosageFromRequest()
     portEXIT_CRITICAL(&telemetryMux);
 
     if (enteredCriticalHold) {
-        Serial.print("[MEDICATION] CRITICAL hold: requested=");
+        Serial.print("[MEDICATION] CRITICAL hold at 80.0 mg/hr: requested=");
         Serial.print(targetDosage, 1);
         Serial.print(" mg/hr (> ");
         Serial.print(MEDICATION_CRITICAL_DOSAGE_THRESHOLD, 1);
-        Serial.print("); holding applied=");
-        Serial.print(state.applied, 1);
-        Serial.println(" mg/hr awaiting GPIO 13 button confirmation");
+        Serial.println("); awaiting GPIO 13 button confirmation");
     } else if (cancelledCriticalHold) {
         Serial.print("[MEDICATION] Critical hold cancelled: requested=");
         Serial.print(targetDosage, 1);

@@ -3,13 +3,13 @@
 [![ESP32](https://img.shields.io/badge/Hardware-ESP32--DevKit--C--V4-blue.svg)](https://www.espressif.com/)
 [![Framework](https://img.shields.io/badge/Framework-Arduino%20ESP32%20%2F%20FreeRTOS-green.svg)](https://github.com/espressif/arduino-esp32)
 [![PlatformIO](https://img.shields.io/badge/PlatformIO-Build%20Verified-blue.svg)](https://platformio.org/)
-[![Wokwi Simulation](https://img.shields.io/badge/Simulation-Wokwi%20Live-orange.svg)](https://wokwi.com/projects/481914875542568961)
+[![Wokwi Simulation](https://img.shields.io/badge/Simulation-Wokwi%20Live-orange.svg)](https://wokwi.com/projects/481922945219905537)
 [![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)](LICENSE)
 [![Project Report](https://img.shields.io/badge/Report-PDF%20Available-red.svg)](https://github.com/iamsayanghosh/Smart-Hospital-IoT/blob/main/docs/Smart_Hospital_IoT_Project_Report.pdf)
 
 A concurrent medical telemetry and facility management firmware prototype implemented on the ESP32 microcontroller using the Arduino framework and FreeRTOS SMP.
 
-* **Live Wokwi Simulation:** [wokwi.com/projects/481914875542568961](https://wokwi.com/projects/481914875542568961)
+* **Live Wokwi Simulation:** [wokwi.com/projects/481922945219905537](https://wokwi.com/projects/481922945219905537)
 * **GitHub Repository:** [github.com/iamsayanghosh/Smart-Hospital-IoT](https://github.com/iamsayanghosh/Smart-Hospital-IoT)
 * **Target Hardware:** Espressif ESP32 DevKit v4 (Dual-Core Xtensa 240 MHz, 320 KB SRAM)
 * **Project Report (PDF):** [Smart_Hospital_IoT_Project_Report.pdf](https://github.com/iamsayanghosh/Smart-Hospital-IoT/blob/main/docs/Smart_Hospital_IoT_Project_Report.pdf)
@@ -95,7 +95,7 @@ graph TD
 * **Safety Tiers:**
   * **Normal (0.0 - 79.9 mg/hr):** Solid Green LED (`GPIO 33`).
   * **Warning (80.0 mg/hr):** Solid Yellow LED (`GPIO 26`).
-  * **Critical (> 80.0 mg/hr):** Red LED (`GPIO 25`) and Piezo Buzzer (`GPIO 14`) rapidly blink/beep at ~3.3 Hz (300 ms period: 150 ms ON / 150 ms OFF) while unconfirmed. Dosage is clamped at 80.0 mg/hr until physically confirmed; once confirmed, the Red LED remains solid ON and the buzzer is silenced.
+  * **Critical (> 80.0 mg/hr):** Ramps through 0.0 - 79.9 mg/hr on Green LED with buzzer silent; once applied dosage reaches `80.0 mg/hr` unconfirmed, it holds at `80.0 mg/hr` while Red LED (`GPIO 25`) and Piezo Buzzer (`GPIO 14`) rapidly blink/beep at ~3.3 Hz (300 ms period: 150 ms ON / 150 ms OFF). Once confirmed, Red LED stays solid ON and the buzzer is silenced.
 * **Dual-Channel Physical Bedside Interlock:** Clinician must physically press the button on `GPIO 13` to unlock dosages above 80 mg/hr. *Range Authorization Policy:* Once confirmed at bedside for a critical rate, adjustments within the critical band (>80.0 mg/hr) remain authorized without re-prompting; dropping dosage back to ≤ 80.0 mg/hr automatically clears confirmation and re-arms the interlock.
 * **Asymmetric Slew Limiter:** Increases are smoothly capped to +5 mg/hr/s across 50 Hz task cycles (with first-step jump elimination and long task interruption recovery) to prevent bolus shock; reductions apply instantaneously.
 * **Permanent OLED Display:** The 128x64 OLED display permanently shows current dosage, status, and confirmation cues online and offline.
@@ -277,7 +277,7 @@ pio run --target upload
 | Metric | Measured Value | Budget / Limit | Utilization |
 | :--- | :--- | :--- | :--- |
 | **Static RAM (SRAM)** | 49,568 Bytes | 327,680 Bytes | **15.1%** |
-| **Flash Memory** | 1,056,218 Bytes | 1,310,720 Bytes | **80.6%** |
+| **Flash Memory** | 1,056,622 Bytes | 1,310,720 Bytes | **80.6%** |
 | **FreeRTOS Application Tasks** | 13 tasks (all Core 1) | Dual Core Xtensa | Pinned to Core 1 (with loopTask) |
 | **Watchdog Timeout** | 8000 ms (Hardware TWDT) | 6000 ms (Heartbeat) | 100% monitored |
 | **Task Scheduling Delays** | 0 ms (Zero Arduino `delay()`) | Cooperative yielding | FreeRTOS `vTaskDelay` (peripheral I/O remains synchronous) |
@@ -298,7 +298,7 @@ The build system in `include/adafruit_io_config.h` automatically detects whether
 
 ## 10. Running in Browser Wokwi (wokwi.com)
 
-1. Open **[wokwi.com/projects/481914875542568961](https://wokwi.com/projects/481914875542568961)**.
+1. Open **[wokwi.com/projects/481922945219905537](https://wokwi.com/projects/481922945219905537)**.
 2. Click the green **Play** button (▶) to start the simulation.
 3. Open the Serial Monitor at 115200 baud to observe sensor readings, servo angles, medication interlocks, offline state transitions, task heartbeats, and to input simulation commands (`SET_HR`, `SET_SPO2`, `SIM_OFFLINE`).
 4. Interact with the physical hardware:
