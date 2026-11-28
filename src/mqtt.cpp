@@ -74,7 +74,8 @@ bool isMqttClientConnected() {
 
 const uint32_t MQTT_TASK_INTERVAL_MS = 3000;          ///< Telemetry and replay dispatch period (3 s = max 20 live/replay slots/min)
 const uint32_t MQTT_LOOP_INTERVAL_MS = 50;            ///< Underlying client loop tick rate (50 ms)
-const uint32_t MQTT_INITIAL_RETRY_DELAY_MS = 1000;    ///< Initial retry delay for exponential backoff (1 s)
+const uint32_t WIFI_INITIAL_RETRY_DELAY_MS = 5000;    ///< Association/DHCP grace before aborting and retrying Wi-Fi (5 s)
+const uint32_t MQTT_INITIAL_RETRY_DELAY_MS = 1000;    ///< Initial retry delay for MQTT exponential backoff (1 s)
 const uint32_t MQTT_MAX_RETRY_DELAY_MS = 30000;       ///< Cap for exponential backoff retry delay (30 s)
 const uint32_t SUMMARY_INTERVAL_MS = 60000;           ///< Aggregated hospital summary reporting cadence (60 s)
 const uint32_t ALERT_PUBLISH_INTERVAL_MS = 60000;     ///< Rate limiter for repeated alert publications (60 s)
@@ -875,6 +876,7 @@ void mqttTask(void *parameter)
         return;
     }
 
+    WiFi.persistent(false);
     WiFi.mode(WIFI_STA);
     WiFi.begin(wifiSsid, "");
     wifiClient.setConnectionTimeout(1500);
@@ -882,8 +884,9 @@ void mqttTask(void *parameter)
     mqttClient.setServer(mqttBroker, mqttPort);
     mqttClient.setSocketTimeout(2);
     configureMqttBuffer();
-    uint32_t nextWifiRetryMs = millis() + MQTT_INITIAL_RETRY_DELAY_MS;
-    uint32_t wifiRetryDelayMs = MQTT_INITIAL_RETRY_DELAY_MS;
+    uint32_t nextWifiRetryMs = millis() + WIFI_INITIAL_RETRY_DELAY_MS;
+    uint32_t wifiRetryDelayMs = WIFI_INITIAL_RETRY_DELAY_MS;
+    bool wifiWasConnected = false;
     uint32_t lastSummaryPublishMs = 0;
     uint32_t lastPublishMs = 0;
     uint32_t nextMqttRetryMs = 0;
@@ -901,8 +904,9 @@ void mqttTask(void *parameter)
             if (mqttClient.connected()) {
                 mqttClient.disconnect();
             }
+            wifiWasConnected = false;
             nextWifiRetryMs = now;
-            wifiRetryDelayMs = MQTT_INITIAL_RETRY_DELAY_MS;
+            wifiRetryDelayMs = WIFI_INITIAL_RETRY_DELAY_MS;
             nextMqttRetryMs = now;
             mqttRetryDelayMs = MQTT_INITIAL_RETRY_DELAY_MS;
             mqttConnectedFlag = false;
@@ -916,6 +920,7 @@ void mqttTask(void *parameter)
             mqttRetryDelayMs = MQTT_INITIAL_RETRY_DELAY_MS;
             mqttConnectedFlag = false;
         } else if (WiFi.status() != WL_CONNECTED) {
+            wifiWasConnected = false;
             if ((int32_t)(now - nextWifiRetryMs) >= 0) {
                 Serial.println("[MQTT TASK] WiFi unavailable; retrying...");
                 WiFi.disconnect();
@@ -927,7 +932,12 @@ void mqttTask(void *parameter)
             mqttRetryDelayMs = MQTT_INITIAL_RETRY_DELAY_MS;
             nextMqttRetryMs = now;
         } else {
-            wifiRetryDelayMs = MQTT_INITIAL_RETRY_DELAY_MS; // reset on success
+            if (!wifiWasConnected) {
+                wifiWasConnected = true;
+                Serial.print("[MQTT TASK] WiFi connected, IP=");
+                Serial.println(WiFi.localIP());
+            }
+            wifiRetryDelayMs = WIFI_INITIAL_RETRY_DELAY_MS; // reset on success
             nextWifiRetryMs = now;
             
             if (!mqttClient.connected()) {
