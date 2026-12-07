@@ -247,6 +247,6 @@
     <text x="22" y="528" fill="#94a3b8" font-size="9">  - Normal Clearances (Clinical &amp; Facility)</text>
     <text x="22" y="544" fill="#94a3b8" font-size="9">  - 60-Second Periodic Aggregation Insights</text>
     <text x="22" y="565" fill="#6ee7b7" font-size="9">&#8226; Paced by Round-Robin rate limiter (20 msgs/min)</text>
-    <text x="22" y="580" fill="#6ee7b7" font-size="9">&#8226; Reconnect backoff (1s -&gt; 30s) + FIFO replay</text>
+    <text x="22" y="580" fill="#6ee7b7" font-size="9">&#8226; Backoff (5s Wi-Fi, 1s MQTT -&gt; 30s) + replay</text>
   </g>
 </svg>

@@ -159,8 +159,9 @@ channel/timer (channel 1 / timer 1) and is driven exclusively by `offlineTask`.
     `offlineTask` evaluates `(Wi-Fi, MQTT, isSystemHealthy())`, updates
     `SystemHealthState`, runs `OfflineBannerGate` (`10 s` boot grace + latched
     `5 s` hold), and arbitrates acoustic buzzer cadences on `GPIO 14`. `mqttTask`
-    reconnects with exponential backoff (`1 s -> 30 s`) using pre-resolved broker
-    IP (`WiFi.hostByName`), `wifiClient` (`BoundedWiFiClient` `1500 ms` write cap +
+    reconnects with exponential backoff (`5 s` Wi-Fi / `1 s` MQTT `-> 30 s`, plus
+    `25 s` `WL_IDLE_STATUS` DHCP grace) using pre-resolved broker IP
+    (`WiFi.hostByName`), `wifiClient` (`BoundedWiFiClient` `1500 ms` write cap +
     `WiFiClient` `setConnectionTimeout(1500)`), `2 s` MQTT socket timeout, and
     inter-step `reportTaskHeartbeat(TASK_MQTT)` feeds, dispatches live feeds and
     replayed FIFO items round-robin in shared `3000 ms` slots (`20 msgs/min` base),

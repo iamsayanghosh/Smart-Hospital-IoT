@@ -149,7 +149,7 @@
     <text x="12" y="60" fill="#22c55e" font-size="11">&#8226; 0.0 - 79.9 mg/hr: Normal (Solid Green LED)</text>
     <text x="12" y="76" fill="#eab308" font-size="11">&#8226; 80.0 mg/hr: Warning (Solid Yellow LED)</text>
     <text x="12" y="94" fill="#ef4444" font-size="11" font-weight="bold">&#8226; &gt; 80.0 mg/hr: CRITICAL INTERLOCK</text>
-    <text x="22" y="110" fill="#fca5a5" font-size="10">1. Clamps applied dose at 80.0 mg/hr</text>
+    <text x="22" y="110" fill="#fca5a5" font-size="10">1. Ramps to 80.0 mg/hr, then holds until confirm</text>
     <text x="22" y="124" fill="#fca5a5" font-size="10">2. Rapid 3.3 Hz Red LED Blink + Buzzer Tone</text>
     <text x="22" y="138" fill="#fca5a5" font-size="10">3. OLED prompts &quot;PRESS BUTTON&quot; (GPIO 13)</text>
     <text x="22" y="152" fill="#fca5a5" font-size="10">4. Held at 80 mg/hr until button pressed or lowered</text>
@@ -213,7 +213,7 @@
     <!-- Exponential Backoff & Replay -->
     <rect x="0" y="385" width="270" height="130" rx="8" fill="#1e293b" stroke="#10b981" stroke-width="1.5"/>
     <text x="12" y="409" fill="#a7f3d0" font-size="11.5" font-weight="bold">Exponential Backoff &amp; Replay Engine</text>
-    <text x="12" y="429" fill="#e2e8f0" font-size="9.5">&#8226; Reconnect Retry: 1s -&gt; 2s -&gt; 4s ... -&gt; 30s max</text>
+    <text x="12" y="429" fill="#e2e8f0" font-size="9.5">&#8226; Backoff: Wi-Fi 5s-&gt;30s | MQTT 1s-&gt;30s</text>
     <text x="12" y="445" fill="#e2e8f0" font-size="9.5">&#8226; On Connect: mqttTask drains offlineBufferQueue</text>
     <text x="12" y="461" fill="#e2e8f0" font-size="9.5">&#8226; Rate-Limited: Paced to obey Adafruit IO quotas</text>
     <text x="12" y="479" fill="#6ee7b7" font-size="9.5">&#8226; BoundedWiFiClient (1.5s connect/TX timeout)</text>
