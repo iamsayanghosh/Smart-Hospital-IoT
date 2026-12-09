@@ -344,7 +344,7 @@
     <strong>Key Project Accomplishments:</strong>
     <ul>
       <li><strong>Unified Single-Project Integration:</strong> All 6 assigned internship tasks run simultaneously in one firmware image with zero Arduino <code>delay()</code> calls (FreeRTOS tasks use cooperative <code>vTaskDelay()</code> yielding).</li>
-      <li><strong>Resource Efficiency:</strong> Static RAM utilization measured at <strong>15.1%</strong> (49,568 B of 327,680 B data SRAM budget; 520 KB physical on-chip SRAM) and Flash at <strong>80.6%</strong> (1,056,622 B of 1,310,720 B), leaving healthy runtime dynamic heap for FreeRTOS queues.</li>
+      <li><strong>Resource Efficiency:</strong> Static RAM utilization measured at <strong>15.1%</strong> (49,568 B of 327,680 B data SRAM budget; 520 KB physical on-chip SRAM) and Flash at <strong>80.6%</strong> (1,056,946 B of 1,310,720 B), leaving healthy runtime dynamic heap for FreeRTOS queues.</li>
       <li><strong>Optional Verification Suite:</strong> Beyond the 6 assigned internship tasks, 31 Unity unit test cases (isolated under <code>[env:esp32dev_test]</code> with <code>test_build_src = no</code> so production Flash/RAM and Wokwi binaries remain untouched) are included for verification, covering strict numeric parsers (including hex-float rejection), medication safety, slew-rate mechanics, telemetry validity, sensor-fault transitions, raw/Celsius POR scratchpad guards, queue-retry bookkeeping, default threshold overrides, bed emergency posture latching, alert-latch clearing during active sensor faults, <code>OfflineBannerGate</code> rollover debouncing, and clinical/facility abnormality evaluators. The ESP32 test runner has been build-verified (354,220 B Flash).</li>
       <li><strong>Open Source &amp; Credentials Safety:</strong> Released under the MIT License with complete credential isolation (private keys never committed to Git).</li>
     </ul>
@@ -662,7 +662,7 @@
     <text x="15" y="568" fill="#6ee7b7" font-size="12" font-weight="bold">ESP32 DevKit v4 SoC Specs</text>
     <text x="15" y="586" fill="#ecfdf5" font-size="11">&#8226; Dual Tensilica Xtensa LX6 @ 240 MHz</text>
     <text x="15" y="602" fill="#ecfdf5" font-size="10.5">&#8226; Data SRAM: 49,568 / 327,680 B (15.1% static)</text>
-    <text x="15" y="618" fill="#ecfdf5" font-size="10.5">&#8226; App Flash: 1,056,622 / 1,310,720 B (80.6%)</text>
+    <text x="15" y="618" fill="#ecfdf5" font-size="10.5">&#8226; App Flash: 1,056,946 / 1,310,720 B (80.6%)</text>
     <text x="15" y="634" fill="#ecfdf5" font-size="11">&#8226; Hardware TWDT (8000 ms panic)</text>
     <text x="15" y="650" fill="#ecfdf5" font-size="11">&#8226; 0 ms Arduino delay() &#8226; FreeRTOS Task Yielding</text>
   </g>
@@ -1199,7 +1199,7 @@
     <li><strong>OLED Notification:</strong> Inverted status bar on bottom rows (y: 54..63) displays <strong><code>LOGGING OFFLINE</code></strong> or <strong><code>SYSTEM DEGRADED</code></strong> without obstructing medication data.</li>
     <li><strong>Acoustic Discrimination:</strong> Wi-Fi failure triggers a rapid double-pip tone (0-100 ms, 200-300 ms ON), while MQTT failure triggers a slow single beep (0-500 ms ON).</li>
     <li><strong>FIFO Offline Buffer:</strong> An in-memory queue (<code>offlineBufferQueue</code>) stores up to 64 telemetry records (~36.8 KB SRAM) providing best-effort local data retention during transport outages under QoS 0 at-most-once delivery. Timestamps are assigned upon broker receipt during replay.</li>
-    <li><strong>Bounded Network Stalls, Backoff &amp; Replay:</strong> <code>BoundedWiFiClient</code> limits TCP connect and write stalls to 1,500 ms (paired with a 2 s MQTT socket timeout and inter-publish <code>TASK_MQTT</code> heartbeat feeds). Retry backoff doubles up to 30 s (5 s initial Wi-Fi retry with 25 s association/DHCP grace; 1 s initial MQTT retry). Upon reconnection, <code>mqttTask</code> drains buffered records in FIFO order, sharing the 3000 ms round-robin slot (20 msgs/min baseline); event bursts and 60 s summaries contribute toward Adafruit IO's 30 data points/minute quota.</li>
+    <li><strong>Bounded Network Stalls, Backoff &amp; Replay:</strong> <code>BoundedWiFiClient</code> limits TCP connect and write stalls to 1,500 ms (paired with a 2 s MQTT socket timeout and inter-publish <code>TASK_MQTT</code> heartbeat feeds). Retry backoff doubles up to 30 s (5 s initial Wi-Fi retry with 15 s association/DHCP grace, STA stack reset, and channel 6/0 fallback; 1 s initial MQTT retry). Upon reconnection, <code>mqttTask</code> drains buffered records in FIFO order, sharing the 3000 ms round-robin slot (20 msgs/min baseline); event bursts and 60 s summaries contribute toward Adafruit IO's 30 data points/minute quota.</li>
   </ul>
 </div>
 
@@ -1228,7 +1228,7 @@
       </tr>
       <tr>
         <td><strong>Flash Memory</strong></td>
-        <td>1,056,622 Bytes</td>
+        <td>1,056,946 Bytes</td>
         <td>1,310,720 Bytes</td>
         <td><strong>80.6%</strong></td>
         <td>Fits comfortably within default 1.31 MB application partition (app0).</td>

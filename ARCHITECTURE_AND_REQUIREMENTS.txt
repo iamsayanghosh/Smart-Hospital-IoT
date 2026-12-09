@@ -160,7 +160,8 @@ channel/timer (channel 1 / timer 1) and is driven exclusively by `offlineTask`.
     `SystemHealthState`, runs `OfflineBannerGate` (`10 s` boot grace + latched
     `5 s` hold), and arbitrates acoustic buzzer cadences on `GPIO 14`. `mqttTask`
     reconnects with exponential backoff (`5 s` Wi-Fi / `1 s` MQTT `-> 30 s`, plus
-    `25 s` `WL_IDLE_STATUS` DHCP grace) using pre-resolved broker IP
+    `15 s` `WL_IDLE_STATUS` DHCP grace with STA stack reset & channel `6`/`0`
+    fallback) using pre-resolved broker IP
     (`WiFi.hostByName`), `wifiClient` (`BoundedWiFiClient` `1500 ms` write cap +
     `WiFiClient` `setConnectionTimeout(1500)`), `2 s` MQTT socket timeout, and
     inter-step `reportTaskHeartbeat(TASK_MQTT)` feeds, dispatches live feeds and
@@ -342,7 +343,7 @@ channel/timer (channel 1 / timer 1) and is driven exclusively by `offlineTask`.
 --------------------------------------------------------------------------------
   - Production Firmware (`pio run -e esp32dev`):
     Measured footprint = 49,568 Bytes static RAM (15.1% of 327,680 B data SRAM),
-    1,056,622 Bytes Flash (80.6% of 1,310,720 B app partition; Unity excluded).
+    1,056,946 Bytes Flash (80.6% of 1,310,720 B app partition; Unity excluded).
   - Optional Unit Verification (`test/test_main.cpp`, `[env:esp32dev_test]`,
     `test_build_src = no`):
     Added as optional engineering verification beyond the 6 assigned tasks with
