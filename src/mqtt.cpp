@@ -75,7 +75,7 @@ bool isMqttClientConnected() {
 const uint32_t MQTT_TASK_INTERVAL_MS = 3000;          ///< Telemetry and replay dispatch period (3 s = max 20 live/replay slots/min)
 const uint32_t MQTT_LOOP_INTERVAL_MS = 50;            ///< Underlying client loop tick rate (50 ms)
 const uint32_t WIFI_RETRY_INITIAL_DELAY_MS = 5000;    ///< Backoff start when Wi-Fi is disconnected/failed (5 s)
-const uint32_t WIFI_IDLE_HANDSHAKE_TIMEOUT_MS = 25000; ///< Grace before resetting an active WL_IDLE_STATUS DHCP/assoc wait (25 s)
+const uint32_t WIFI_IDLE_HANDSHAKE_TIMEOUT_MS = 8000; ///< Grace before resetting a stalled WL_IDLE_STATUS DHCP wait (8 s, under 10 s boot grace)
 const uint32_t MQTT_INITIAL_RETRY_DELAY_MS = 1000;    ///< Initial retry delay for MQTT exponential backoff (1 s)
 const uint32_t MQTT_MAX_RETRY_DELAY_MS = 30000;       ///< Cap for exponential backoff retry delay (30 s)
 const uint32_t SUMMARY_INTERVAL_MS = 60000;           ///< Aggregated hospital summary reporting cadence (60 s)
@@ -860,20 +860,55 @@ void publishSummaryData(bool offline)
 // ============================================================================
 
 /**
- * @brief Starts (or cleanly resets and restarts) Wi-Fi station association.
+ * @brief Initializes the ESP32 Wi-Fi station interface with deterministic settings.
  *
- * Uses direct channel 6 for Wokwi-GUEST (skipping the ~4 s full-channel scan
- * that can stall Wokwi sessions) and channel 0 auto-scan for other SSIDs.
+ * Uses RAM-only configuration storage so soft resets and reconnects do not touch
+ * NVS flash, disables modem sleep to prevent missed DHCP/MQTT frames in Wokwi,
+ * and disables internal auto-reconnect so mqttTask owns retry timing/backoff.
  */
-static void startWifiConnection(bool resetDriverState)
+static void configureWifiStation()
 {
-    if (resetDriverState) {
+    WiFi.persistent(false); // Keep Wi-Fi config in RAM to avoid stale NVS credentials across resets
+    WiFi.mode(WIFI_STA);
+    WiFi.setSleep(false); // Keep RX awake for faster Wokwi/router DHCP and low-latency MQTT
+    WiFi.setAutoReconnect(false);
+    vTaskDelay(pdMS_TO_TICKS(50));
+}
+
+/**
+ * @brief Starts (or resets and restarts) Wi-Fi station association.
+ *
+ * For Wokwi-GUEST, alternates between direct channel 6 (even attempts, skipping
+ * the ~4 s full scan for fast startup) and channel 0 auto-scan (odd attempts,
+ * providing a clean scan fallback if channel-pinned association or DHCP stalls).
+ * When a DHCP handshake stalls in WL_IDLE_STATUS or multiple retries fail,
+ * cycles WIFI_OFF -> WIFI_STA to flush wedged esp_netif/DHCP state cleanly
+ * without long blocking polling loops.
+ *
+ * @param disconnectFirst True to send an async disconnect before calling WiFi.begin().
+ * @param resetDriverStack True to tear down and re-create STA/esp_netif before reconnecting.
+ * @param attemptIndex Zero-based connection attempt index used for channel fallback selection.
+ */
+static void startWifiConnection(bool disconnectFirst, bool resetDriverStack, uint32_t attemptIndex)
+{
+    reportTaskHeartbeat(TASK_MQTT);
+
+    if (resetDriverStack) {
+        WiFi.disconnect(false, false);
+        WiFi.mode(WIFI_OFF); // Flush esp_wifi and esp_netif DHCP client state when handshake stalls
+        vTaskDelay(pdMS_TO_TICKS(100));
+        reportTaskHeartbeat(TASK_MQTT);
+        configureWifiStation();
+    } else if (disconnectFirst) {
         WiFi.disconnect(false, false);
         vTaskDelay(pdMS_TO_TICKS(100));
         reportTaskHeartbeat(TASK_MQTT);
     }
-    const int32_t channel = (strcmp(wifiSsid, "Wokwi-GUEST") == 0) ? 6 : 0;
+
+    // Even attempts pin Wokwi-GUEST to channel 6; odd attempts fall back to channel 0 full scan
+    const int32_t channel = (strcmp(wifiSsid, "Wokwi-GUEST") == 0 && (attemptIndex % 2U) == 0U) ? 6 : 0;
     WiFi.begin(wifiSsid, "", channel);
+    reportTaskHeartbeat(TASK_MQTT);
 }
 
 /**
@@ -894,11 +929,8 @@ void mqttTask(void *parameter)
         return;
     }
 
-    WiFi.mode(WIFI_STA);
-    WiFi.setSleep(false); // Keep RX awake for faster Wokwi/router DHCP and low-latency MQTT
-    WiFi.setAutoReconnect(false);
-    vTaskDelay(pdMS_TO_TICKS(50));
-    startWifiConnection(false);
+    configureWifiStation();
+    startWifiConnection(false, false, 0U);
     wifiClient.setConnectionTimeout(1500);
     wifiClient.setWriteTimeoutMs(1500);
     mqttClient.setServer(mqttBroker, mqttPort);
@@ -907,6 +939,8 @@ void mqttTask(void *parameter)
     uint32_t wifiAttemptStartMs = millis();
     uint32_t nextWifiRetryMs = wifiAttemptStartMs + WIFI_RETRY_INITIAL_DELAY_MS;
     uint32_t wifiRetryDelayMs = WIFI_RETRY_INITIAL_DELAY_MS;
+    uint32_t wifiConsecutiveFailures = 0;
+    bool pendingFastReconnect = false;
     bool wifiWasConnected = false;
     uint32_t lastSummaryPublishMs = 0;
     uint32_t lastPublishMs = 0;
@@ -929,6 +963,8 @@ void mqttTask(void *parameter)
             wifiAttemptStartMs = now;
             nextWifiRetryMs = now;
             wifiRetryDelayMs = WIFI_RETRY_INITIAL_DELAY_MS;
+            wifiConsecutiveFailures = 0;
+            pendingFastReconnect = true;
             nextMqttRetryMs = now;
             mqttRetryDelayMs = MQTT_INITIAL_RETRY_DELAY_MS;
             mqttConnectedFlag = false;
@@ -945,8 +981,10 @@ void mqttTask(void *parameter)
             if (wifiWasConnected) {
                 wifiWasConnected = false;
                 wifiAttemptStartMs = now;
+                wifiConsecutiveFailures = 0;
             }
             const wl_status_t wifiStatus = WiFi.status();
+            // Reset stalled DHCP waits (WL_IDLE_STATUS) independently from immediate disconnect retries
             const bool handshakeStalled =
                 (wifiStatus == WL_IDLE_STATUS) &&
                 (static_cast<uint32_t>(now - wifiAttemptStartMs) >= WIFI_IDLE_HANDSHAKE_TIMEOUT_MS);
@@ -956,10 +994,17 @@ void mqttTask(void *parameter)
                 (static_cast<int32_t>(now - nextWifiRetryMs) >= 0);
 
             if (handshakeStalled || disconnectedRetryDue) {
+                // After clearing SIM_OFFLINE WIFI, treat the first reconnect as attempt 0 (fast channel 6)
+                const uint32_t attemptIndex = pendingFastReconnect ? 0U : (++wifiConsecutiveFailures);
+                pendingFastReconnect = false;
+                // Stalled DHCP (status=0) or repeated failures require a full STA/netif reset
+                const bool needFullStackReset = handshakeStalled || (wifiConsecutiveFailures >= 2U);
                 Serial.print("[MQTT TASK] WiFi unavailable (status=");
                 Serial.print(static_cast<int>(wifiStatus));
-                Serial.println("); retrying...");
-                startWifiConnection(true);
+                Serial.print(", attempt=");
+                Serial.print(static_cast<unsigned long>(attemptIndex));
+                Serial.println(needFullStackReset ? "); resetting stack & retrying..." : "); retrying...");
+                startWifiConnection(true, needFullStackReset, attemptIndex);
                 const uint32_t afterAttemptMs = millis();
                 wifiAttemptStartMs = afterAttemptMs;
                 nextWifiRetryMs = afterAttemptMs + wifiRetryDelayMs;
@@ -977,6 +1022,8 @@ void mqttTask(void *parameter)
             wifiAttemptStartMs = now;
             wifiRetryDelayMs = WIFI_RETRY_INITIAL_DELAY_MS; // reset on success
             nextWifiRetryMs = now;
+            wifiConsecutiveFailures = 0;
+            pendingFastReconnect = false;
             
             if (!mqttClient.connected()) {
                 if ((int32_t)(now - nextMqttRetryMs) >= 0) {
