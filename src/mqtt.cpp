@@ -75,7 +75,7 @@ bool isMqttClientConnected() {
 const uint32_t MQTT_TASK_INTERVAL_MS = 3000;          ///< Telemetry and replay dispatch period (3 s = max 20 live/replay slots/min)
 const uint32_t MQTT_LOOP_INTERVAL_MS = 50;            ///< Underlying client loop tick rate (50 ms)
 const uint32_t WIFI_RETRY_INITIAL_DELAY_MS = 5000;    ///< Backoff start when Wi-Fi is disconnected/failed (5 s)
-const uint32_t WIFI_IDLE_HANDSHAKE_TIMEOUT_MS = 8000; ///< Grace before resetting a stalled WL_IDLE_STATUS DHCP wait (8 s, under 10 s boot grace)
+const uint32_t WIFI_IDLE_HANDSHAKE_TIMEOUT_MS = 15000; ///< Grace before resetting a stalled WL_IDLE_STATUS DHCP wait (15 s)
 const uint32_t MQTT_INITIAL_RETRY_DELAY_MS = 1000;    ///< Initial retry delay for MQTT exponential backoff (1 s)
 const uint32_t MQTT_MAX_RETRY_DELAY_MS = 30000;       ///< Cap for exponential backoff retry delay (30 s)
 const uint32_t SUMMARY_INTERVAL_MS = 60000;           ///< Aggregated hospital summary reporting cadence (60 s)
