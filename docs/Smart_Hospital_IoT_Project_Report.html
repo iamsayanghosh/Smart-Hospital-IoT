@@ -1366,6 +1366,11 @@
       </ul>
     </li>
   </ol>
+
+  <div class="callout callout-warning" style="margin: 10px 0 4px 0; padding: 9px 13px; font-size: 9pt;">
+    <strong>Wokwi Browser Wi-Fi Troubleshooting (<code>Wokwi-GUEST</code>):</strong>
+    On cold browser tab loads, Wokwi's virtual <code>Wokwi-GUEST</code> AP/IoT gateway can intermittently stall during initial DHCP handshaking, keeping the ESP32 in <code>WL_IDLE_STATUS</code> (<code>status=0</code>) with <code>LOGGING OFFLINE</code> on the OLED and a double-pip buzzer cadence. After a 15 s association/DHCP grace window, the firmware automatically cycles <code>WIFI_OFF &rarr; WIFI_STA</code>, resets DHCP client state, alternates channel <code>6</code>/<code>0</code>, and retries with 5 s&ndash;30 s backoff while buffering telemetry in RAM. If repeated <code>status=0</code> retries persist past 20&ndash;30 s at startup, <strong>refresh the Wokwi browser tab</strong> (<code>F5</code> / <code>Ctrl+R</code>) and restart the simulation to obtain a fresh virtual Wi-Fi gateway session.
+  </div>
 </div>
 
 <!-- SECTION 8: CONCLUSION -->

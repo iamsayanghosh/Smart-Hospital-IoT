@@ -305,3 +305,8 @@ The build system in `include/adafruit_io_config.h` automatically detects whether
    - Push the **Green Button** (`GPIO 13`) to confirm critical medication dosages (> 80 mg/hr).
    - Observe the **SG90 Servo** (`GPIO 18`) elevating smoothly between 10°, 45°, and 90°.
    - Watch the **SSD1306 OLED** render real-time medication state without clobbering the bottom offline ticker.
+
+> **Wokwi Browser Wi-Fi Troubleshooting (`Wokwi-GUEST`):**  
+> On cold browser tab loads, Wokwi's virtual `Wokwi-GUEST` AP/IoT gateway can intermittently stall during initial DHCP handshaking, leaving the ESP32 in `WL_IDLE_STATUS` (`[MQTT TASK] WiFi unavailable (status=0, attempt=...)`) with `LOGGING OFFLINE` on the OLED and a double-pip buzzer tone.  
+> - **Automatic Firmware Recovery:** After a 15 s association/DHCP grace window (`WIFI_IDLE_HANDSHAKE_TIMEOUT_MS`), `mqttTask` automatically cycles `WIFI_OFF -> WIFI_STA`, resets `esp_netif`/DHCP state, alternates channel `6` / `0`, and retries with `5 s -> 30 s` backoff while buffering telemetry in RAM.  
+> - **Quick Browser Fix:** If `LOGGING OFFLINE` and repeated `status=0` retries persist past 20–30 s on initial startup, **refresh the Wokwi browser tab** (`F5` / `Ctrl+R`) and click **Play** again to establish a fresh virtual Wi-Fi gateway session.
