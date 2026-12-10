@@ -191,7 +191,6 @@ Smart-Hospital-IoT/
 │       └── workflow_block_diagram.png # High-DPI Workflow Diagram
 ├── test/                             # Automated Unit Tests
 │   └── test_main.cpp                 # 31 Unity test cases
-├── ARCHITECTURE_AND_REQUIREMENTS.txt # Architecture, workflow & task requirements spec
 ├── diagram.json                      # Wokwi circuit schematic wiring
 ├── libraries.txt                     # Wokwi library manifest
 ├── platformio.ini                    # PlatformIO project configuration
